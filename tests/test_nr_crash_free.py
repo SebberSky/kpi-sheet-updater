@@ -1,6 +1,12 @@
 import unittest
 
-from src.nr_crash_free import crash_free_percent, month_bounds
+from src.nr_crash_free import (
+    crash_free_percent,
+    month_bounds,
+    quarter_bounds,
+    quarter_for_month,
+    year_headers,
+)
 
 
 class CrashFreePercentTests(unittest.TestCase):
@@ -8,6 +14,22 @@ class CrashFreePercentTests(unittest.TestCase):
         start, end = month_bounds(2026, 11)
         self.assertEqual(start, "2026-11-01")
         self.assertEqual(end, "2026-12-01")
+
+    def test_QuarterBounds_WhenQ4_ThenUsesOctoberThroughJanuary(self):
+        start, end = quarter_bounds(2026, 4)
+        self.assertEqual(start, "2026-10-01")
+        self.assertEqual(end, "2027-01-01")
+
+    def test_QuarterForMonth_WhenNovember_ThenReturnsQ4(self):
+        self.assertEqual(quarter_for_month(11), 4)
+
+    def test_YearHeaders_When2026_ThenInsertsQuarterAfterEachThirdMonth(self):
+        headers = year_headers(2026)
+        self.assertEqual(headers[0], "KPIs")
+        self.assertEqual(headers[1], "January")
+        self.assertEqual(headers[4], "Q1")
+        self.assertEqual(headers[-2], "Q4")
+        self.assertEqual(headers[-1], "Y2026 Value")
 
     def test_CrashFreePercent_WhenNoCrashes_ThenReturnsHundred(self):
         self.assertEqual(crash_free_percent(100, 0), 100.0)

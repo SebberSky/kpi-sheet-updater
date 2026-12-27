@@ -9,6 +9,21 @@ from typing import Any
 
 from src.ssl_context import ssl_context
 
+MONTH_NAMES = (
+    "January",
+    "February",
+    "March",
+    "April",
+    "May",
+    "June",
+    "July",
+    "August",
+    "September",
+    "October",
+    "November",
+    "December",
+)
+
 
 class NewRelicError(RuntimeError):
     pass
@@ -27,9 +42,54 @@ def month_bounds(year: int, month: int) -> tuple[str, str]:
     return start, end
 
 
+def quarter_bounds(year: int, quarter: int) -> tuple[str, str]:
+    if quarter < 1 or quarter > 4:
+        raise ValueError(f"Invalid quarter: {quarter}")
+    start_month = (quarter - 1) * 3 + 1
+    start, _ = month_bounds(year, start_month)
+    _, end = month_bounds(year, start_month + 2)
+    return start, end
+
+
+def year_bounds(year: int) -> tuple[str, str]:
+    return f"{year:04d}-01-01", f"{year + 1:04d}-01-01"
+
+
+def quarter_for_month(month: int) -> int:
+    if month < 1 or month > 12:
+        raise ValueError(f"Invalid month: {month}")
+    return (month - 1) // 3 + 1
+
+
+def month_label(month: int) -> str:
+    if month < 1 or month > 12:
+        raise ValueError(f"Invalid month: {month}")
+    return MONTH_NAMES[month - 1]
+
+
+def quarter_label(quarter: int) -> str:
+    if quarter < 1 or quarter > 4:
+        raise ValueError(f"Invalid quarter: {quarter}")
+    return f"Q{quarter}"
+
+
+def year_value_label(year: int) -> str:
+    return f"Y{year} Value"
+
+
+def year_headers(year: int) -> list[str]:
+    headers = ["KPIs"]
+    for month in range(1, 13):
+        headers.append(month_label(month))
+        if month % 3 == 0:
+            headers.append(quarter_label(quarter_for_month(month)))
+    headers.append(year_value_label(year))
+    return headers
+
+
 def crash_free_percent(session_users: int, crash_users: int) -> float:
     if session_users <= 0:
-        raise NewRelicError("No MobileSession users for the requested month")
+        raise NewRelicError("No MobileSession users for the requested period")
     if crash_users < 0:
         raise NewRelicError("Crash user count cannot be negative")
     bounded_crash_users = min(crash_users, session_users)
@@ -61,7 +121,7 @@ def nrql_unique_users(
     )
     payload = {
         "query": (
-            "{ actor { account(id: %d) { nrql(query: %s) { results } } } }"
+            "{ actor { account(id: %d) { nrql(query: %s, timeout: 120) { results } } } }"
             % (account_id, json.dumps(query))
         )
     }
@@ -75,7 +135,7 @@ def nrql_unique_users(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=60, context=ssl_context()) as response:
+        with urllib.request.urlopen(request, timeout=120, context=ssl_context()) as response:
             body = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         raise NewRelicError(f"New Relic HTTP {exc.code}") from exc
@@ -98,15 +158,14 @@ def nrql_unique_users(
     return int(value or 0)
 
 
-def fetch_crash_free(
+def fetch_crash_free_range(
     *,
     apps: dict[str, Any],
     os_name: str,
-    year: int,
-    month: int,
+    start: str,
+    end: str,
 ) -> dict[str, Any]:
     nr_cfg = apps["new_relic"]
-    start, end = month_bounds(year, month)
     common = {
         "graphql_url": nr_cfg["graphql_url"],
         "account_id": int(nr_cfg["account_id"]),
@@ -127,3 +186,14 @@ def fetch_crash_free(
         "start": start,
         "end": end,
     }
+
+
+def fetch_crash_free(
+    *,
+    apps: dict[str, Any],
+    os_name: str,
+    year: int,
+    month: int,
+) -> dict[str, Any]:
+    start, end = month_bounds(year, month)
+    return fetch_crash_free_range(apps=apps, os_name=os_name, start=start, end=end)
