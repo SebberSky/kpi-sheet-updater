@@ -1,0 +1,12 @@
+header_row: 1
+label_column: A
+updated_at_row: 5
+metrics:
+  - key: crash_free_ios
+    label: Crash Free User iOS (NR)
+    os_name: iOS
+    row: 2
+  - key: crash_free_android
+    label: Crash Free User Android (NR)
+    os_name: Android
+    row: 3

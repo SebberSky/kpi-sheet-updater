@@ -1,0 +1,9 @@
+new_relic:
+  account_id: 1279212
+  graphql_url: https://api.newrelic.com/graphql
+  app_name: TrueID-App.Prod
+  timezone: Asia/Bangkok
+
+sheet:
+  spreadsheet_id: 1kcf3i1gquXzPCanpPH8ywQKfLnNHw-2AaPUn6JAo1PE
+  worksheet_title: Sheet1

@@ -1,0 +1,8 @@
+.venv/
+__pycache__/
+*.pyc
+.secrets/
+*.json
+!config/*.yaml
+.env
+kpi-google-sa.json
