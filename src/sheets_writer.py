@@ -10,6 +10,8 @@ from typing import Any
 from google.auth.transport.requests import Request
 from google.oauth2 import service_account
 
+from src.ssl_context import ssl_context
+
 SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets"
 SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets"
 
@@ -42,7 +44,7 @@ def _request(method: str, url: str, token: str, payload: dict[str, Any] | None =
         },
     )
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with urllib.request.urlopen(request, timeout=60, context=ssl_context()) as response:
             raw = response.read().decode("utf-8")
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:

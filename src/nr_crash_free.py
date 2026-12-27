@@ -7,6 +7,8 @@ import urllib.request
 from calendar import monthrange
 from typing import Any
 
+from src.ssl_context import ssl_context
+
 
 class NewRelicError(RuntimeError):
     pass
@@ -73,7 +75,7 @@ def nrql_unique_users(
         method="POST",
     )
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:
+        with urllib.request.urlopen(request, timeout=60, context=ssl_context()) as response:
             body = json.loads(response.read().decode("utf-8"))
     except urllib.error.HTTPError as exc:
         raise NewRelicError(f"New Relic HTTP {exc.code}") from exc
