@@ -6,4 +6,4 @@ new_relic:
 
 sheet:
   spreadsheet_id: 1kcf3i1gquXzPCanpPH8ywQKfLnNHw-2AaPUn6JAo1PE
-  worksheet_title: Sheet1
+  worksheet_title_pattern: Y{year}

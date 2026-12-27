@@ -31,6 +31,11 @@ class CrashFreePercentTests(unittest.TestCase):
         self.assertEqual(headers[-2], "Q4")
         self.assertEqual(headers[-1], "Y2026 Value")
 
+    def test_YearHeaders_When2027_ThenUsesY2027Value(self):
+        headers = year_headers(2027)
+        self.assertEqual(headers[1], "January")
+        self.assertEqual(headers[-1], "Y2027 Value")
+
     def test_CrashFreePercent_WhenNoCrashes_ThenReturnsHundred(self):
         self.assertEqual(crash_free_percent(100, 0), 100.0)
 
@@ -46,6 +51,22 @@ class LastFullMonthTests(unittest.TestCase):
 
         now = datetime(2026, 12, 27, tzinfo=timezone(timedelta(hours=7)))
         self.assertEqual(last_full_month(now), (2026, 11))
+
+    def test_LastFullMonth_WhenJanuarySecond_ThenUsesPreviousDecember(self):
+        from datetime import datetime, timedelta, timezone
+
+        from cli import last_full_month
+
+        now = datetime(2027, 1, 2, tzinfo=timezone(timedelta(hours=7)))
+        self.assertEqual(last_full_month(now), (2026, 12))
+
+    def test_LastFullMonth_WhenFebruarySecond_ThenUsesJanuary2027(self):
+        from datetime import datetime, timedelta, timezone
+
+        from cli import last_full_month
+
+        now = datetime(2027, 2, 2, tzinfo=timezone(timedelta(hours=7)))
+        self.assertEqual(last_full_month(now), (2027, 1))
 
 
 if __name__ == "__main__":

@@ -23,18 +23,19 @@ from src.nr_crash_free import (
 )
 from src.sheets_writer import (
     clear_worksheet,
+    ensure_year_worksheet,
+    format_year_worksheet,
     header_column,
     read_row,
     write_metric,
     write_range,
+    year_worksheet_title,
 )
 
 TZ = timezone(timedelta(hours=7))
 RETENTION_NOTE = (
-    "NR MobileSession retention is about 90 days. "
-    "As of 2026-12-27 data starts 2026-09-28, so Jan-Sep and Q1-Q3 stay empty. "
-    "Q4 currently uses 2026-10-01 until 2026-12-01 because December is not a full month yet. "
-    "Quarter/year values use unique users over the whole period, not an average of monthly %."
+    "Quarter/year values use unique users over the whole period, not an average of monthly %. "
+    "NR MobileSession retention is about 90 days, so months older than that stay empty."
 )
 
 
@@ -74,6 +75,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--month", default="auto", help="YYYY-MM or auto (last full month)")
     parser.add_argument("--from-month", help="Backfill start YYYY-MM")
     parser.add_argument("--backfill", action="store_true", help="Write every complete month from --from-month through --month")
+    parser.add_argument("--prepare-year", type=int, help="Create an empty ticket-style tab for YYYY")
     parser.add_argument("--dry-run", action="store_true", help="Print metrics without writing the sheet")
     return parser
 
@@ -103,6 +105,15 @@ def fetch_period(apps: dict, metric: dict, start: str, end: str) -> dict | None:
     return row
 
 
+def sheet_for_year(sheet: dict, year: int) -> dict:
+    prepared = dict(sheet)
+    prepared["worksheet_title"] = ensure_year_worksheet(
+        spreadsheet_id=sheet["spreadsheet_id"],
+        year=year,
+    )
+    return prepared
+
+
 def ensure_year_layout(sheet: dict, cell_map: dict, year: int) -> list[str]:
     headers = year_headers(year)
     existing = read_row(
@@ -125,7 +136,27 @@ def ensure_year_layout(sheet: dict, cell_map: dict, year: int) -> list[str]:
                 row=int(metric["row"]),
                 value=metric["label"],
             )
+    format_year_worksheet(
+        spreadsheet_id=sheet["spreadsheet_id"],
+        worksheet_title=sheet["worksheet_title"],
+    )
     return headers
+
+
+def prepare_year_sheet(sheet: dict, cell_map: dict, year: int) -> str:
+    year_sheet = sheet_for_year(sheet, year)
+    ensure_year_layout(year_sheet, cell_map, year)
+    write_metric(
+        spreadsheet_id=year_sheet["spreadsheet_id"],
+        worksheet_title=year_sheet["worksheet_title"],
+        column="A",
+        row=int(cell_map.get("note_row", 5)),
+        value=(
+            f"{year} tab is ready. Monthly job writes the previous full month "
+            f"into January-December, then Q1-Q4 and Y{year} Value."
+        ),
+    )
+    return year_sheet["worksheet_title"]
 
 
 def write_note_and_timestamp(sheet: dict, cell_map: dict) -> None:
@@ -184,10 +215,16 @@ def completed_quarters(months: list[tuple[int, int]]) -> list[tuple[int, int]]:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
-    end_year, end_month = parse_month(args.month)
     apps = load_apps()
     cell_map = load_cell_map()
     sheet = apps["sheet"]
+
+    if args.prepare_year is not None:
+        title = prepare_year_sheet(sheet, cell_map, args.prepare_year)
+        print(f"prepared {title}")
+        return 0
+
+    end_year, end_month = parse_month(args.month)
 
     if args.backfill:
         if args.from_month:
@@ -258,39 +295,39 @@ def main(argv: list[str] | None = None) -> int:
         print("dry-run: sheet not updated")
         return 0
 
-    if args.backfill:
-        clear_worksheet(
-            spreadsheet_id=sheet["spreadsheet_id"],
-            worksheet_title=sheet["worksheet_title"],
-        )
+    years = sorted({year for year, _ in months} | {year for year, _ in month_rows} | {end_year})
+    for year in years:
+        year_sheet = sheet_for_year(sheet, year)
+        if args.backfill:
+            clear_worksheet(
+                spreadsheet_id=year_sheet["spreadsheet_id"],
+                worksheet_title=year_sheet["worksheet_title"],
+            )
+        headers = ensure_year_layout(year_sheet, cell_map, year)
 
-    years = sorted({year for year, _ in months} | {year for year, _ in month_rows})
-    layout_year = years[-1] if years else end_year
-    headers = ensure_year_layout(sheet, cell_map, layout_year)
+        for (row_year, month), rows in month_rows.items():
+            if row_year != year:
+                continue
+            write_period_column(
+                sheet=year_sheet,
+                headers=headers,
+                header=month_label(month),
+                rows=rows,
+            )
+            print(f"wrote {year:04d}-{month:02d} to {year_worksheet_title(year)} {month_label(month)}")
 
-    for (year, month), rows in month_rows.items():
-        if year != layout_year:
-            continue
-        write_period_column(
-            sheet=sheet,
-            headers=headers,
-            header=month_label(month),
-            rows=rows,
-        )
-        print(f"wrote {year:04d}-{month:02d} to {month_label(month)}")
+        for (row_year, quarter), rows in quarter_rows.items():
+            if row_year != year:
+                continue
+            write_period_column(
+                sheet=year_sheet,
+                headers=headers,
+                header=quarter_label(quarter),
+                rows=rows,
+            )
+            print(f"wrote {year} {quarter_label(quarter)}")
 
-    for (year, quarter), rows in quarter_rows.items():
-        if year != layout_year:
-            continue
-        write_period_column(
-            sheet=sheet,
-            headers=headers,
-            header=quarter_label(quarter),
-            rows=rows,
-        )
-        print(f"wrote {year} {quarter_label(quarter)}")
-
-    write_note_and_timestamp(sheet, cell_map)
+        write_note_and_timestamp(year_sheet, cell_map)
     return 0
 
 

@@ -122,3 +122,92 @@ def write_metric(
         start_cell=f"{column}{row}",
         values=[[value]],
     )
+
+
+def year_worksheet_title(year: int) -> str:
+    return f"Y{year}"
+
+
+def list_worksheets(*, spreadsheet_id: str) -> list[dict[str, Any]]:
+    creds = _credentials()
+    url = f"{SHEETS_API}/{spreadsheet_id}?fields=sheets.properties"
+    body = _request("GET", url, creds.token)
+    sheets = body.get("sheets") or []
+    return [item.get("properties") or {} for item in sheets]
+
+
+def batch_update(*, spreadsheet_id: str, requests: list[dict[str, Any]]) -> dict[str, Any]:
+    creds = _credentials()
+    url = f"{SHEETS_API}/{spreadsheet_id}:batchUpdate"
+    return _request("POST", url, creds.token, {"requests": requests})
+
+
+def ensure_year_worksheet(*, spreadsheet_id: str, year: int) -> str:
+    title = year_worksheet_title(year)
+    worksheets = list_worksheets(spreadsheet_id=spreadsheet_id)
+    titles = {str(item.get("title") or "") for item in worksheets}
+    if title in titles:
+        return title
+
+    sheet1 = next((item for item in worksheets if item.get("title") == "Sheet1"), None)
+    if year == 2026 and sheet1 is not None:
+        sheet_id = sheet1.get("sheetId")
+        if sheet_id is None:
+            raise SheetsError("Sheet1 is missing sheetId")
+        batch_update(
+            spreadsheet_id=spreadsheet_id,
+            requests=[
+                {
+                    "updateSheetProperties": {
+                        "properties": {"sheetId": sheet_id, "title": title},
+                        "fields": "title",
+                    }
+                }
+            ],
+        )
+        return title
+
+    batch_update(
+        spreadsheet_id=spreadsheet_id,
+        requests=[{"addSheet": {"properties": {"title": title}}}],
+    )
+    return title
+
+
+def format_year_worksheet(*, spreadsheet_id: str, worksheet_title: str) -> None:
+    worksheets = list_worksheets(spreadsheet_id=spreadsheet_id)
+    match = next((item for item in worksheets if item.get("title") == worksheet_title), None)
+    if match is None:
+        raise SheetsError(f"Worksheet not found: {worksheet_title}")
+    sheet_id = match.get("sheetId")
+    if sheet_id is None:
+        raise SheetsError(f"Worksheet is missing sheetId: {worksheet_title}")
+    batch_update(
+        spreadsheet_id=spreadsheet_id,
+        requests=[
+            {
+                "updateDimensionProperties": {
+                    "range": {
+                        "sheetId": sheet_id,
+                        "dimension": "COLUMNS",
+                        "startIndex": 0,
+                        "endIndex": 1,
+                    },
+                    "properties": {"pixelSize": 240},
+                    "fields": "pixelSize",
+                }
+            },
+            {
+                "updateSheetProperties": {
+                    "properties": {
+                        "sheetId": sheet_id,
+                        "gridProperties": {
+                            "frozenRowCount": 1,
+                            "frozenColumnCount": 1,
+                        },
+                    },
+                    "fields": "gridProperties.frozenRowCount,gridProperties.frozenColumnCount",
+                }
+            },
+        ],
+    )
