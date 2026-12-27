@@ -22,7 +22,8 @@ set +a
 
 - Host: `https://jenkins-ios.signalbay.fyi`
 - Job: `Auto Jobs/KPI-Sheet-Monthly`
-- Credentials: `nr-user-api-key`, `kpi-google-sa-json`, `kpi-github-deploy`
+- Credentials: `nr-user-api-key`, `kpi-google-sa-json`
+- SCM: `https://github.com/SebberSky/kpi-sheet-updater` (HTTPS; iOS Jenkins has no GitHub SSH host key)
 - Test sheet: https://docs.google.com/spreadsheets/d/1kcf3i1gquXzPCanpPH8ywQKfLnNHw-2AaPUn6JAo1PE
 - Share the sheet with the writer service account as Editor
 
